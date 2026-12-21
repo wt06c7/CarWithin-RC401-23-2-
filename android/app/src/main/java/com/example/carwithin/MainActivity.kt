@@ -619,6 +619,16 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (service != null && state.model == InstrumentModel.ZONGSHEN_RC401) {
+                                            Rule()
+                                            Setting(Icons.Outlined.PlayArrow, Orange, "低延迟（每秒关键帧）", trailing = {
+                                                Switch(checked = state.lowLatency, onCheckedChange = { service?.setLowLatency(it) })
+                                            })
+                                            Text("开：每秒一个关键帧（P 帧，默认，延迟低）；关：全 I 帧（旧版兼容）。切换会重启当前投屏。",
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                         Rule()
                                         Setting(Icons.Outlined.PlayArrow, Orange, "声音",
                                             if (state.model == InstrumentModel.BROWSER && state.browserSound) "Wi-Fi 伴音" else "手机输出") { page = Page.SOUND }

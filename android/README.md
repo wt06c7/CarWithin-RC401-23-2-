@@ -4,6 +4,8 @@
 
 CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手机预览、触控回传和 Wi-Fi Direct 仪表投屏。
 
+> 本页沿用上游 CarWithin 的 Android 说明，版本号可能滞后。本仓库的 RC401 修改、v3 变更和下载说明请看[项目首页](../README.md)。
+
 ## 下载与安装
 
 当前公开版本为 **1.1.0（构建 7）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。本次在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.1.0/CarWithin-Android-1.1.0.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.1.0)

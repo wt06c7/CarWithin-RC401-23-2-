@@ -100,9 +100,12 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         isInstrument && !name.isNullOrBlank() && (showAll || matches(name))
 }
 
+internal class OverlayFrame(val bitmap: Bitmap?, val serial: Long)
+
 /** The decoder owns its input bitmap. Copy once only for an active instrument output. */
 internal class VideoPreview {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var bitmap: Bitmap? = null
     private var serial = 0L
     private var frameObserver: Runnable? = null
@@ -112,6 +115,21 @@ internal class VideoPreview {
     private var previewGeneration = 0L
     private var browserJpeg: Pair<Long, ByteArray>? = null
     private var batteryCard: BatteryCardFrame? = null
+    private var overlaySerial = 0L
+    private var overlayCache: OverlayCache? = null
+    private var overlayBitmap: Bitmap? = null
+
+    private data class OverlayKey(
+        val frame: BatteryCardFrame?,
+        val width: Int,
+        val height: Int,
+        val left: Int,
+        val top: Int,
+        val usableWidth: Int,
+        val usableHeight: Int,
+    )
+
+    private data class OverlayCache(val key: OverlayKey, val frame: OverlayFrame)
 
     @Synchronized
     fun setBatteryCard(text: BatteryCardFrame) {
@@ -135,6 +153,34 @@ internal class VideoPreview {
         frameObserver?.run()
     }
 
+    /**
+     * Full-frame transparent overlay for the GPU path. It is cached so the battery card
+     * is only redrawn when its content or the usable video rectangle changes.
+     */
+    @Synchronized
+    fun overlay(width: Int, height: Int, displayArea: OutputDisplayArea): OverlayFrame {
+        val area = displayArea.bounded(width, height)
+        val usableWidth = width - area.left - area.right
+        val usableHeight = height - area.top - area.bottom
+        val key = OverlayKey(batteryCard, width, height, area.left, area.top, usableWidth, usableHeight)
+        overlayCache?.takeIf { it.key == key }?.let { return it.frame }
+        val card = batteryCard
+        val result = if (card == null || !card.visible || usableWidth <= 0 || usableHeight <= 0) {
+            overlaySerial++
+            OverlayFrame(null, overlaySerial)
+        } else {
+            val target = overlayBitmap?.takeIf { it.width == width && it.height == height }
+                ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { overlayBitmap = it }
+            target.eraseColor(Color.TRANSPARENT)
+            drawBatteryCard(Canvas(target), overlayPaint, card, area.left.toFloat(), area.top.toFloat(),
+                usableWidth.toFloat(), usableHeight.toFloat())
+            overlaySerial++
+            OverlayFrame(target, overlaySerial)
+        }
+        overlayCache = OverlayCache(key, result)
+        return result
+    }
+
     @Synchronized
     fun clear() {
         bitmap?.recycle()
@@ -142,6 +188,8 @@ internal class VideoPreview {
         serial++
         previewGeneration++
         browserJpeg = null
+        // Do not recycle the overlay bitmap: the GL thread may still be uploading it.
+        overlayCache = null
     }
 
     fun browserFrame(): Pair<Long, ByteArray>? = synchronized(browserEncoder) {

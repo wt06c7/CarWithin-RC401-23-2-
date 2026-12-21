@@ -722,7 +722,7 @@ class ProjectionService : Service() {
         } else null
         val fullAmap = Build.VERSION.SDK_INT >= 29 &&
             getSharedPreferences("android_navigation", MODE_PRIVATE).getBoolean("full_amap", false)
-        val (preferredWidth, preferredHeight) = if (fullAmap) {
+        val (preferredWidth, preferredHeight) = if (fullAmap || state.value.model == InstrumentModel.ZONGSHEN_RC401) {
             resolvedCanvasFor(state.value.resolutionMode)
         } else {
             InstrumentOutput.WIDTH to InstrumentOutput.HEIGHT
@@ -961,13 +961,26 @@ class ProjectionService : Service() {
                 preset.bitrate(), 0, StreamProfile.Scale.FIT)
         } else preset
         var failed: String? = null
+        val area = displayArea(model)
         val frameSource = when {
             dash -> DashScreenSource()
             mirror -> ScreenMirrorSource(this, mediaProjection!!).also { mirrorDisplayUsed = true }
-            else -> null
+            testPattern -> null
+            else -> {
+                val carLife = source
+                if (carLife != null && profile.codec() == StreamProfile.Codec.H264 &&
+                    profile.transport() != StreamProfile.Transport.TAILING_TCP &&
+                    profile.transport() != StreamProfile.Transport.YUNMO_TCP &&
+                    profile.transport() != StreamProfile.Transport.SHOUQU_JPEG_TCP) {
+                    GpuAvcSource(preview, profile, area, preview.source(profile, area),
+                        { carLife.canvasSize() },
+                        { surface -> carLife.setInstrumentSurface(surface) },
+                        { surface -> carLife.clearInstrumentSurface(surface) })
+                } else null
+            }
         }
         session = InstrumentOutput(
-            this, target, profile, if (testPattern || dash || mirror) null else preview, displayArea(model),
+            this, target, profile, if (testPattern || dash || mirror) null else preview, area,
             frameSource = frameSource,
             thinkerRideBle = thinkerRideBle,
             onStatus = { status ->
@@ -1341,13 +1354,18 @@ class ProjectionService : Service() {
         }
         private val surfaceDecoder = SurfaceAvcDecoder(main)
         private var instrumentDecoder: H264Decoder? = null
+        private var instrumentSurfaceDecoder: SurfaceAvcDecoder? = null
+        private var instrumentSurface: Surface? = null
         private var instrumentWaitingForKey = false
         private var sps: ByteArray? = null
         private var pps: ByteArray? = null
         private var received = 0L
         private var lastReceived = 0L
         private var lastRendered = 0L
+        private var lastSurfaceRendered = 0L
+        private var lastSurfaceDecoder: SurfaceAvcDecoder? = null
         private var lastRequested = 0L
+        @Volatile private var canvas = requestedWidth to requestedHeight
         private var width = requestedWidth
         private var height = requestedHeight
         private var lastPts = 0L
@@ -1369,6 +1387,7 @@ class ProjectionService : Service() {
             }
             this.width = width
             this.height = height
+            canvas = width to height
             dispatch { mutableState.update { it.copy(width = width, height = height) } }
             onState("CarLife 已协商 " + width + "×" + height + " · " + fps + " FPS，等待画面")
         }
@@ -1429,17 +1448,58 @@ class ProjectionService : Service() {
             if (!link.isClosed) link.requestKeyframe()
         }
 
+        fun canvasSize(): Pair<Int, Int> = canvas
+
+        @Synchronized
+        fun setInstrumentSurface(surface: Surface) {
+            if (closed || instrumentSurface === surface) return
+            instrumentSurface = surface
+            // The GPU path owns the video: release the CPU decoder so only one decoder
+            // is pulling the same CarLife stream.
+            instrumentDecoder?.release()
+            instrumentDecoder = null
+            instrumentWaitingForKey = false
+            instrumentSurfaceDecoder?.closeCodec()
+            val decoder = SurfaceAvcDecoder(main)
+            decoder.attach(surface)
+            instrumentSurfaceDecoder = decoder
+            preview.clear()
+            receiver.execute { requestFrame() }
+        }
+
+        @Synchronized
+        fun clearInstrumentSurface(surface: Surface) {
+            if (instrumentSurface !== surface) return
+            instrumentSurface = null
+            instrumentSurfaceDecoder?.closeCodec()
+            instrumentSurfaceDecoder = null
+        }
+
         @Synchronized
         fun enableInstrument(enabled: Boolean) {
-            if ((instrumentDecoder != null) == enabled) return
-            instrumentDecoder?.release()
-            instrumentDecoder = if (enabled) H264Decoder(this) else null
-            instrumentWaitingForKey = enabled
-            preview.clear()
-            if (enabled) receiver.execute { requestFrame() }
+            if (enabled) {
+                if (instrumentDecoder != null || instrumentSurfaceDecoder != null) return
+                instrumentDecoder = H264Decoder(this)
+                instrumentWaitingForKey = true
+                preview.clear()
+                receiver.execute { requestFrame() }
+            } else {
+                if (instrumentDecoder == null && instrumentSurfaceDecoder == null) return
+                instrumentDecoder?.release()
+                instrumentDecoder = null
+                instrumentWaitingForKey = false
+                instrumentSurfaceDecoder?.closeCodec()
+                instrumentSurfaceDecoder = null
+                instrumentSurface = null
+                preview.clear()
+            }
         }
 
         private fun feedInstrument(bytes: ByteArray, key: Boolean) {
+            instrumentSurfaceDecoder?.let { decoder ->
+                decoder.feed(bytes, key, sps, pps, lastPts, width, height)
+                return
+            }
             val decoder = instrumentDecoder ?: return
             var frame = bytes
             if (instrumentWaitingForKey) {
@@ -1463,19 +1523,25 @@ class ProjectionService : Service() {
             val rendered = surfaceDecoder.framesRendered
             val actualWidth = surfaceDecoder.width.takeIf { it > 0 } ?: width
             val actualHeight = surfaceDecoder.height.takeIf { it > 0 } ?: height
+            val projection = instrumentSurfaceDecoder
+            val surfaceRendered = projection?.framesRendered ?: 0L
+            val surfaceDelta = if (projection === lastSurfaceDecoder) surfaceRendered - lastSurfaceRendered else 0L
             val description = String.format(
                 java.util.Locale.ROOT,
                 "CarLife %d×%d · 接收 %.1f / 预览 %.1f FPS",
                 actualWidth, actualHeight,
                 (received - lastReceived) * 1000.0 / duration,
                 (rendered - lastRendered) * 1000.0 / duration,
-            )
+            ) + if (projection != null) String.format(java.util.Locale.ROOT, " / 投屏 %.1f FPS", surfaceDelta * 1000.0 / duration) else ""
             lastReport = now
             lastReceived = received
             lastRendered = rendered
-            android.util.Log.i("CarWithinPreview", description + " · 解码输入丢帧 " + surfaceDecoder.dropped)
+            lastSurfaceDecoder = projection
+            lastSurfaceRendered = surfaceRendered
+            android.util.Log.i("CarWithinPreview", description + " · 解码输入丢帧 " + surfaceDecoder.dropped +
+                (projection?.let { " · 投屏解码丢帧 " + it.dropped } ?: ""))
             dispatch { mutableState.update { it.copy(source = description, width = actualWidth, height = actualHeight) } }
-            if (surfaceDecoder.needsKeyFrame && now - lastRequested >= 3000) {
+            if ((surfaceDecoder.needsKeyFrame || projection?.needsKeyFrame == true) && now - lastRequested >= 3000) {
                 lastRequested = now
                 receiver.execute { requestFrame() }
             }
@@ -1494,6 +1560,9 @@ class ProjectionService : Service() {
             surfaceDecoder.closeCodec()
             instrumentDecoder?.release()
             instrumentDecoder = null
+            instrumentSurfaceDecoder?.closeCodec()
+            instrumentSurfaceDecoder = null
+            instrumentSurface = null
             preview.clear()
         }
     }

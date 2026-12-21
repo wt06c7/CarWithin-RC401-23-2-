@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
@@ -13,8 +13,8 @@ android {
         applicationId = "com.xmz28.carwithin"
         minSdk = 26
         targetSdk = 36
-        versionCode = 47
-        versionName = "v2"
+        versionCode = 48
+        versionName = "v3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

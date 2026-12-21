@@ -43,7 +43,14 @@ public final class MirrorSession {
         default void submitted() {}
         default long maxReadyGapNs() { return 0; }
         default boolean observeFrames(Runnable listener) { return false; }
+        default void pump() {}
         default void close() {}
+    }
+    public interface GpuFrameSource extends FrameSource {
+        void attachGpu(GpuEncoderSurface gpu);
+        void detachGpu();
+        boolean detaching();
+        boolean drawGpu(GpuEncoderSurface gpu,int frame,long ptsUs);
     }
     private final android.content.Context context;
     private final P2pController.Route route;
@@ -180,7 +187,7 @@ public final class MirrorSession {
                 if(name==null)throw new IllegalStateException("没有Surface H.264编码器");
                 codec=MediaCodec.createByCodecName(name);codec.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
                 gpu=new GpuEncoderSurface(codec.createInputSurface(),width,height);codec.start();
-                listener.log("输入路径：OpenGL → 编码器Surface（省去CPU RGB→YUV，来源仍为Bitmap）");
+                listener.log("输入路径：OpenGL → 编码器Surface（省去CPU RGB→YUV"+(source instanceof GpuFrameSource?"，CarLife 硬解直通 SurfaceTexture":"，来源仍为Bitmap")+"）");
             } catch(Exception e) {
                 if(gpu!=null){gpu.close();gpu=null;}
                 if(codec!=null){codec.release();codec=null;}
@@ -191,9 +198,14 @@ public final class MirrorSession {
                 codec=MediaCodec.createByCodecName(name);codec.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);codec.start();
             }
             if(Build.VERSION.SDK_INT>=29)listener.log("编码器能力：硬件加速="+codec.getCodecInfo().isHardwareAccelerated()+"，纯软件="+codec.getCodecInfo().isSoftwareOnly());
-            listener.log("编码器 "+name+"，"+width+"×"+height+(kove==null?" Baseline / ":" Main / ")+profile.fps()+"fps / "+profile.bitrate()/1000+"kbps；约每0.5秒请求关键帧");
-            bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
-            Canvas canvas=new Canvas(bitmap);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+            listener.log("编码器 "+name+"，"+width+"×"+height+(kove==null?" Baseline / ":" Main / ")+profile.fps()+"fps / "+profile.bitrate()/1000+"kbps；"+(profile.rc401()?(rc401KeyFrameInterval==0?"全 I 帧":"每秒一个关键帧"):"约每0.5秒请求关键帧"));
+            if(gpu!=null && source instanceof GpuFrameSource gs) {
+                gs.attachGpu(gpu);
+                listener.log("视频来源：CarLife 硬解 → SurfaceTexture → OpenGL → 编码器（不再经 CPU 转 RGB）");
+            }
+            boolean gpuSource=gpu!=null && source instanceof GpuFrameSource;
+            bitmap=gpuSource?null:Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+            Canvas canvas=bitmap==null?null:new Canvas(bitmap);Paint paint=bitmap==null?null:new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
             int[] rgb=gpu==null?new int[width*height]:null;
             byte[] yRow=gpu==null?new byte[width]:null;
             NinebotProtocol protocol=new NinebotProtocol();MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
@@ -240,15 +252,23 @@ public final class MirrorSession {
                 if(kove!=null) kove.tick(now);
                 if(thinker!=null) thinker.checkHealth();
                 if(sq!=null) sq.checkHealth();
+                source.pump();
                 if((kcpRef==null || kcpRef.waitSnd()<256) && inFlight.size()<2 && FramePacing.shouldSubmit(now,nextFrame,lastSubmittedAt,source.hasFreshFrame(),profile.fps())) {
                     // RC401 走每秒一个关键帧就够了；这里原来每 0.5 秒强制要一个关键帧，// 等于把 P 帧全变回大帧，白忙一场。其它仪表保持原节奏。
                 if(now>=nextSync) {if(!profile.rc401()){Bundle b=new Bundle();b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);codec.setParameters(b);nextSync=now+500;}else nextSync=now+1000;}
                     long drawStartedNs=SystemClock.elapsedRealtimeNanos();
-                    int input=source.draw(canvas,paint,submitted)?(gpu!=null?0:codec.dequeueInputBuffer(0)):-1;
+                    long pts=(now-began)*1000;
+                    boolean drew;
+                    if(gpuSource) {
+                        drew=((GpuFrameSource)source).drawGpu(gpu,submitted,pts);
+                    } else {
+                        drew=source.draw(canvas,paint,submitted);
+                    }
+                    int input=drew?(gpu!=null?0:codec.dequeueInputBuffer(0)):-1;
                     if(input>=0) {
-                        long pts=(now-began)*1000;
-                        if(gpu!=null)gpu.submit(bitmap,pts,source.freshFrame());
-                        else {
+                        if(gpu!=null) {
+                            if(!gpuSource)gpu.submit(bitmap,pts,source.freshFrame());
+                        } else {
                             bitmap.getPixels(rgb,0,width,0,0,width,height);
                             Image image=codec.getInputImage(input);
                             if(image==null)throw new IllegalStateException("编码器未提供 YUV 输入图像，需适配此手机输入格式");
@@ -358,7 +378,7 @@ public final class MirrorSession {
                     if(kcpRef!=null)listener.log("KCP待确认/排队："+kcpRef.waitSnd()+"段");
                     listener.log(String.format(Locale.US,"手机耗时：画面合成+输入准备 %.1f ms/帧，编码提交至输出 %.1f ms/帧，待编码 %d 帧（非端到端延迟）",
                         conversionNs/1e6/Math.max(1,conversionCount),codecNs/1e6/Math.max(1,codecCount),inFlight.size()));
-                    if(freshCount>0)listener.log(String.format(Locale.US,"新来源帧：采集转换 %.1f ms，等候编码 %.1f ms，处理开始至发送返回 %.1f / 最大 %.1f ms（%d帧；不含仪表显示/空口排队）",
+                    if(freshCount>0)listener.log(String.format(Locale.US,"新来源帧：硬解/采集 %.1f ms，等候编码 %.1f ms，处理开始至发送返回 %.1f / 最大 %.1f ms（%d帧；不含仪表显示/空口排队）",
                         sourceNs/1e6/freshCount,busNs/1e6/freshCount,phoneNs/1e6/freshCount,phoneMaxNs/1e6,freshCount));
                     listener.log(String.format(Locale.US,"封包/发送：平均 %.1f / 最大 %.1f ms/帧",sendNs/1e6/Math.max(1,sendCount),sendMaxNs/1e6));
                     listener.log(String.format(Locale.US,"节奏：来源最大间隔 %.1f ms，输出最大间隔 %.1f ms，输入最长 %.1f ms，最大压缩帧 %.1f KiB，关键帧 %d（静止补帧间隔会变长）",
@@ -391,6 +411,15 @@ public final class MirrorSession {
             if(pxc!=null){pxc.finishMedia();pxc.close();tailing=null;}
             if(control!=null) {try {byte[] b=NinebotProtocol.bye();control.send(new DatagramPacket(b,b.length));}catch(Exception ignored){} control.close();control=null;}
             if(video!=null){video.close();video=null;}
+            if(gpu!=null && source instanceof GpuFrameSource gs) {
+                gs.detachGpu();
+                long deadline=SystemClock.elapsedRealtime()+500;
+                while(gs.detaching() && SystemClock.elapsedRealtime()<deadline) {
+                    gs.pump();
+                    LockSupport.parkNanos(2000000);
+                }
+                if(gs.detaching())listener.log("视频来源拆卸超时，继续关闭");
+            }
             if(codec!=null){try{codec.stop();}catch(Exception ignored){}codec.release();}
             if(gpu!=null)gpu.close();
             if(bitmap!=null)bitmap.recycle();if(saved!=null)try{saved.close();}catch(IOException ignored){}
