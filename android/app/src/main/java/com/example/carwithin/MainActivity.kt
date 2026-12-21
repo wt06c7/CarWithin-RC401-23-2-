@@ -1234,6 +1234,11 @@ class MainActivity : ComponentActivity() {
             Setting(Icons.Outlined.Build, Gray, "显示区域", enabled = !state.outputRunning) { editingArea = true }
             Rule()
             Setting(Icons.Outlined.CheckCircle, Blue, state.connection)
+            if (state.model.hotspotReceiver) {
+                Rule()
+                Setting(Icons.Outlined.Refresh, Blue, "自动连接热点仪表", "启动 CarLife 后自动扫描手机热点，连上后自动投屏",
+                    trailing = { Switch(state.autoHotspotConnect, onCheckedChange = service::setAutoHotspotConnect) })
+            }
             if (!state.connected && !state.connecting && !state.model.usesEasyConnBle) {
                 Rule()
                 Setting(Icons.Outlined.Search, Blue, "扫描仪表", onClick = ::scan)

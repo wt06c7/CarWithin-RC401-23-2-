@@ -126,6 +126,8 @@ internal data class ProjectionState(
     val touchAltActionLast: Boolean = false,
     /** 降延迟：RC401 关键帧间隔从「全 I 帧」改成每秒一个（默认开）。 */
     val lowLatency: Boolean = true,
+    /** 启动 CarLife 后自动扫描手机热点上的 RC401，连上后自动投屏。 */
+    val autoHotspotConnect: Boolean = true,
     val fps: Int = DEFAULT_CARLIFE_FPS,
     val resolutionMode: CarLifeResolutionMode = DEFAULT_CARLIFE_RESOLUTION_MODE,
     val resolvedCanvasWidth: Int = InstrumentOutput.WIDTH,
@@ -320,6 +322,7 @@ class ProjectionService : Service() {
                 resolvedCanvasHeight = canvasH,
                 model = initialModel, browserScreens = savedBrowserScreens(),
                 browserSound = settings.getBoolean("browser_sound", false),
+                autoHotspotConnect = settings.getBoolean("auto_hotspot_connect", true),
                 showAllP2pDevices = settings.getBoolean("show_all_p2p_devices", false),
                 vehicleLabel = settings.getString("vehicle_label", "").orEmpty(),
                 thinkerRideDevice = settings.getString("thinkerride_address", null)?.let { address ->
@@ -390,6 +393,7 @@ class ProjectionService : Service() {
     internal fun selectModel(model: InstrumentModel) {
         if (source != null || state.value.connecting || route != null || output != null) return
         if (state.value.model == model) return
+        cancelHotspotAutoRetry()
         if (state.value.model.usesThinkerRide) thinkerRideScanner.stop()
         if (state.value.model.usesEasyConnBle) easyConnBleScanner.stop()
         val (canvasW, canvasH) = resolvedCanvasFor(state.value.resolutionMode, model)
@@ -488,6 +492,13 @@ class ProjectionService : Service() {
     }
 
     internal fun disconnect() {
+        cancelHotspotAutoRetry()
+        hotspotAttempt++
+        hotspotDiscovery?.shutdownNow()
+        hotspotDiscovery = null
+        if (state.value.connecting) {
+            mutableState.update { it.copy(connecting = false, connection = "仪表未连接", output = "投屏未开始") }
+        }
         val bleLink = easyConnBleLink
         if (bleLink != null) {
             easyConnBleLink = null
@@ -509,46 +520,114 @@ class ProjectionService : Service() {
     }
 
     private var hotspotDiscovery: java.util.concurrent.ExecutorService? = null
+    @Volatile private var hotspotAttempt = 0
+
+    private val hotspotAutoRetry = Runnable {
+        if (canAutoHotspotConnect()) connectHotspotReceiver(automatic = true)
+    }
+
+    private fun canAutoHotspotConnect(): Boolean {
+        val current = state.value
+        return current.model.hotspotReceiver && current.autoHotspotConnect &&
+            autoOutput && source != null && route == null && !current.connecting && output == null
+    }
+
+    private fun scheduleHotspotAutoRetry() {
+        if (!canAutoHotspotConnect()) return
+        main.removeCallbacks(hotspotAutoRetry)
+        main.postDelayed(hotspotAutoRetry, 3_000L)
+    }
+
+    private fun cancelHotspotAutoRetry() {
+        main.removeCallbacks(hotspotAutoRetry)
+    }
+
+    internal fun setAutoHotspotConnect(enabled: Boolean) {
+        if (state.value.autoHotspotConnect == enabled) return
+        settings.edit().putBoolean("auto_hotspot_connect", enabled).apply()
+        mutableState.update { it.copy(autoHotspotConnect = enabled) }
+        if (!enabled) {
+            cancelHotspotAutoRetry()
+            if (!state.value.connecting && state.value.output == "正在自动查找热点上的仪表…") {
+                mutableState.update { it.copy(output = "投屏未开始") }
+            }
+            if (state.value.connection.contains("自动重试")) {
+                mutableState.update { it.copy(connection = "仪表未连接") }
+            }
+        } else if (canAutoHotspotConnect()) {
+            connectHotspotReceiver(automatic = true)
+        }
+        record("RC401 热点自动连接：" + if (enabled) "开" else "关")
+    }
 
     /**
      * Phone-hotspot receiver: the dash joins our hotspot, so the local address belongs to the AP
      * interface and the instrument has to be discovered on it before the normal PXC session runs.
      */
-    internal fun connectHotspotReceiver() {
+    internal fun connectHotspotReceiver(automatic: Boolean = false) {
         val model = state.value.model
         if (!model.hotspotReceiver || route != null || state.value.connecting) return
+        if (automatic && !state.value.autoHotspotConnect) return
+        val attempt = ++hotspotAttempt
+        cancelHotspotAutoRetry()
         hotspotDiscovery?.shutdownNow()
-        mutableState.update { it.copy(connecting = true, connection = "正在查找热点上的仪表…") }
+        mutableState.update {
+            it.copy(connecting = true, connection = if (automatic) "正在自动查找热点上的仪表…" else "正在查找热点上的仪表…")
+        }
         val executor = Executors.newSingleThreadExecutor()
         hotspotDiscovery = executor
         executor.execute {
-            val log = HotspotReceiver.Log { message -> record(message) }
+            val log = if (automatic) HotspotReceiver.Log { } else HotspotReceiver.Log { message -> record(message) }
             try {
                 val aps = HotspotReceiver.candidates(null)
+                if (attempt != hotspotAttempt) return@execute
                 if (aps.isEmpty()) {
-                    mutableState.update { it.copy(connecting = false, connection = "未找到本机热点地址：请先开启手机个人热点") }
-                    record("热点接收：没有找到私有网段的本地地址")
+                    if (automatic && !state.value.autoHotspotConnect) {
+                        mutableState.update { it.copy(connecting = false, connection = "热点自动连接已关闭", output = "投屏未开始") }
+                        return@execute
+                    }
+                    val retrying = state.value.autoHotspotConnect && autoOutput && source != null && route == null
+                    mutableState.update {
+                        it.copy(connecting = false, connection = if (retrying)
+                            "未找到本机热点地址，开启热点后自动重试…" else "未找到本机热点地址：请先开启手机个人热点")
+                    }
+                    if (!automatic) record("热点接收：没有找到私有网段的本地地址")
+                    scheduleHotspotAutoRetry()
                     return@execute
                 }
-                record("热点接收：候选接口 " + aps.joinToString { it.label() })
+                if (!automatic) record("热点接收：候选接口 " + aps.joinToString { it.label() })
                 var found: Inet4Address? = null
                 var chosenAp: HotspotReceiver.Ap? = null
                 for (ap in aps) {
-                    record("热点接收：扫描 " + ap.prefix() + "0/24 的 TCP 10930…")
+                    if (!automatic) record("热点接收：扫描 " + ap.prefix() + "0/24 的 TCP 10930…")
                     val hit = HotspotReceiver.scan(ap, 10930, 350, log)
                     if (hit != null) { found = hit; chosenAp = ap; break }
                 }
                 if (found == null) {
                     val ap = aps.first()
-                    record("热点接收：10930 扫描无应答，改为监听入向连接")
+                    if (!automatic) record("热点接收：10930 扫描无应答，改为监听入向连接")
                     val hit = HotspotReceiver.listenProbe(ap, 10930, 25, log)
                     if (hit != null) { found = hit; chosenAp = ap }
                 }
+                if (attempt != hotspotAttempt) return@execute
                 val remote = found
                 val chosen = chosenAp
                 if (remote == null || chosen == null || remote == chosen.address) {
-                    mutableState.update { it.copy(connecting = false, connection = "热点已开但没找到仪表：请让仪表停在投屏页后再点一次") }
-                    record("热点接收：仪表未应答（10930 扫描与监听都没有结果）")
+                    if (automatic && !state.value.autoHotspotConnect) {
+                        mutableState.update { it.copy(connecting = false, connection = "热点自动连接已关闭", output = "投屏未开始") }
+                        return@execute
+                    }
+                    val retrying = state.value.autoHotspotConnect && autoOutput && source != null && route == null
+                    mutableState.update {
+                        it.copy(connecting = false, connection = if (retrying)
+                            "热点已开但没找到仪表，自动重试中…" else "热点已开但没找到仪表：请让仪表停在投屏页后再点一次")
+                    }
+                    if (!automatic) record("热点接收：仪表未应答（10930 扫描与监听都没有结果）")
+                    scheduleHotspotAutoRetry()
+                    return@execute
+                }
+                if (automatic && !state.value.autoHotspotConnect) {
+                    mutableState.update { it.copy(connecting = false, connection = "热点自动连接已关闭", output = "投屏未开始") }
                     return@execute
                 }
                 apRoute = true
@@ -557,10 +636,13 @@ class ProjectionService : Service() {
                     it.copy(connected = true, connecting = false, connection = "已连接仪表热点 · " + remote.hostAddress)
                 }
                 record("热点接收：仪表 " + remote.hostAddress + "，本机 " + chosen.address.hostAddress + "（" + chosen.iface.name + "）")
+                if (automatic) record("自动连接：已找到热点仪表 " + remote.hostAddress)
                 if (autoOutput) startOutput(false)
             } catch (e: Exception) {
+                if (attempt != hotspotAttempt) return@execute
                 record("热点接收失败：" + e.message)
                 mutableState.update { it.copy(connecting = false, connection = "热点接收失败：" + (e.message ?: "")) }
+                scheduleHotspotAutoRetry()
             }
         }
     }
@@ -790,6 +872,16 @@ class ProjectionService : Service() {
             return
         }
         val model = state.value.model
+        if (model.hotspotReceiver) {
+            if (!state.value.autoHotspotConnect) {
+                mutableState.update { it.copy(output = "请在输出设置点「热点接收」") }
+                return
+            }
+            mutableState.update { it.copy(output = "正在自动查找热点上的仪表…") }
+            record("CarLife 自动输出 · 扫描手机热点上的 RC401")
+            connectHotspotReceiver(automatic = true)
+            return
+        }
         val key = model.name
         val name = settings.getString("target_name_" + key, null)
         val mac = settings.getString("target_mac_" + key, null)
@@ -819,6 +911,7 @@ class ProjectionService : Service() {
         source = null
         stopBrowser()
         autoOutput = false
+        cancelHotspotAutoRetry()
         endVehicleNavigation()
         if (!state.value.testPattern) {
             stopOutput()
@@ -1044,6 +1137,7 @@ class ProjectionService : Service() {
 
     internal fun pauseOutput() {
         autoOutput = false
+        cancelHotspotAutoRetry()
         endVehicleNavigation()
         stopOutput()
     }
@@ -1287,6 +1381,10 @@ class ProjectionService : Service() {
     override fun onDestroy() {
         main.removeCallbacks(retryAntBattery)
         main.removeCallbacks(stopBatteryDiscoveryTask)
+        cancelHotspotAutoRetry()
+        hotspotAttempt++
+        hotspotDiscovery?.shutdownNow()
+        hotspotDiscovery = null
         thinkerRideScanner.stop()
         easyConnBleScanner.stop()
         easyConnBleLink?.close()
