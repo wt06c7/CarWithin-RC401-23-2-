@@ -48,6 +48,7 @@ CarWithin 是一个在 Android 手机上运行的工具：它把手机本机的�
 
 - 最低 Android 8.0
 - 本版使用独立 **applicationId**（`com.wt06c7.carwithin.rc401`），可与原版 CarWithin（`com.xmz28.carwithin`）同时安装，不会互相覆盖；此前 v4/v5 使用的是原版包名，本次新包会作为独立应用安装，不会自动继承旧版数据
+- 之前安装过 v4/v5（`com.xmz28.carwithin`）的用户，请手动安装本 v5；旧版应用内自动更新会因包名不同而无法跨包升级
 
 > **安装提示**：本 APK 使用 debug 签名。后续更新本独立版时，如果签名变化需要先卸载旧版再安装；卸载会清空应用内数据。本版可与原版 CarWithin 以及此前使用 `com.xmz28.carwithin` 的 v4/v5 共存（原版与旧版之间仍会互相覆盖）。
 
