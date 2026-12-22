@@ -10,12 +10,12 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 internal object AndroidUpdates {
-    const val REPO = "https://github.com/xmz28/CarWithin"
-    private const val API = "https://api.github.com/repos/xmz28/CarWithin/releases"
+    const val REPO = "https://github.com/wt06c7/CarWithin-RC401-22"
+    private const val API = "https://api.github.com/repos/wt06c7/CarWithin-RC401-22/releases"
     private const val MANIFEST = "update.json"
     private const val DAY = 24 * 60 * 60 * 1000L
-    private val safeTag = Regex("(?:android-)?v[0-9]+(?:\\.[0-9]+){1,2}")
-    private val safeVersion = Regex("[0-9]+(?:\\.[0-9]+){1,2}")
+    private val safeTag = Regex("(?:android-)?v[0-9]+(?:\\.[0-9]+){0,2}")
+    private val safeVersion = Regex("[0-9]+(?:\\.[0-9]+){0,2}")
     private val safeApk = Regex("[a-zA-Z0-9._-]+\\.apk")
     private val digest = Regex("[a-fA-F0-9]{64}")
 

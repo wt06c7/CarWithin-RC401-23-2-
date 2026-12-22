@@ -1,0 +1,10 @@
+{
+  "versionName": "5",
+  "versionCode": 50,
+  "minSdk": 26,
+  "apkName": "CarWithin-RC401-v5.apk",
+  "sha256": "42e15055eff02bd0d08d2ef7c4f3e737cbd0ca3232d5fe7369d6d3d13c9706a8",
+  "releaseTag": "v5",
+  "size": 16107059,
+  "notes": "App 内「GitHub 项目」改为本仓库并显示仓库地址；检查更新/版本记录改读本仓库 Release；README 补充 2022 款 RC401 实测可用。"
+}

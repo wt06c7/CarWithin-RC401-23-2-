@@ -721,7 +721,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Group {
-                                            Setting(Icons.Outlined.Share, Indigo, "GitHub 项目", external = true) { open(AndroidUpdates.REPO) }
+                                            Setting(Icons.Outlined.Share, Indigo, "GitHub 项目", subtitle = "wt06c7/CarWithin-RC401-22", external = true) { open(AndroidUpdates.REPO) }
                                             Rule()
                                             Setting(Icons.Outlined.Refresh, Blue, "检查更新", if (checking) "正在检查" else null,
                                                 enabled = !checking, chevron = false) { check(true) }
@@ -734,7 +734,7 @@ class MainActivity : ComponentActivity() {
                                                 page = Page.THANKS
                                             }
                                         }
-                                        Text("Copyright © 2026 xmz28", Modifier.padding(horizontal = 18.dp),
+                                        Text("Copyright © 2026 xmz28 · RC401 适配 swt", Modifier.padding(horizontal = 18.dp),
                                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         TextButton(onClick = {
                                             val text = listOf("CarNine-NOTICE.txt", "KCP-LICENSE.txt").joinToString("\n\n") { file ->

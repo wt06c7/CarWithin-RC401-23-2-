@@ -2,7 +2,7 @@
 
 > **本仓库：[wt06c7/CarWithin-RC401-22](https://github.com/wt06c7/CarWithin-RC401-22)**，维护署名 **swt**。
 >
-> 本仓库是 [xmz28/CarWithin](https://github.com/xmz28/CarWithin) 的修改版，在原项目基础上增加了**赛科龙 RC401 TFT 仪表投屏**支持（2023 款与 2024 电子离合版均已实车验证）。
+> 本仓库是 [xmz28/CarWithin](https://github.com/xmz28/CarWithin) 的修改版，在原项目基础上增加了**赛科龙 RC401 TFT 仪表投屏**支持（2022 款、2023 款与 2024 电子离合版均已实车验证）。
 > 原项目及其全部代码版权归 xmz28 及 CarWithin 贡献者所有，本项目按 **AGPL-3.0** 分发，详见下方「许可与来源」。
 
 ---
@@ -17,7 +17,7 @@ CarWithin 是一个在 Android 手机上运行的工具：它把手机本机的�
 
 | 项目 | 说明 |
 |---|---|
-| 车型 | 赛科龙 RC401（2023 款 / 2024 电子离合版，两台实车验证） |
+| 车型 | 赛科龙 RC401（2022 款 / 2023 款 / 2024 电子离合版，均已实车验证） |
 | 仪表 | 6.75 寸 TFT，走 EasyConn / Carbit 协议 |
 | 手机投屏 App | 原车用「驾驶伴侣」（`net.easyconn.carman.neutral`） |
 | 仪表上报画面 | 784 × 512 |
@@ -29,18 +29,22 @@ CarWithin 是一个在 Android 手机上运行的工具：它把手机本机的�
 
 最新安装包：
 
+- [CarWithin-RC401-v5.apk](https://github.com/wt06c7/CarWithin-RC401-22/releases/download/v5/CarWithin-RC401-v5.apk)
+- 仓库内副本：[dist/CarWithin-RC401-v5.apk](https://github.com/wt06c7/CarWithin-RC401-22/blob/main/dist/CarWithin-RC401-v5.apk)
+- SHA-256：`42e15055eff02bd0d08d2ef7c4f3e737cbd0ca3232d5fe7369d6d3d13c9706a8`
+
+旧版：
 - [CarWithin-RC401-v4.apk](https://github.com/wt06c7/CarWithin-RC401-22/releases/download/v4/CarWithin-RC401-v4.apk)
-- 仓库内副本：[dist/CarWithin-RC401-v4.apk](https://github.com/wt06c7/CarWithin-RC401-22/blob/main/dist/CarWithin-RC401-v4.apk)
-- SHA-256：`e874d1d6eeb966881679e518a60c0057ca2a19d018a35b8b803af807cdca0be5`
 
 | 版本 | 说明 |
 |---|---|
-| **v4**（当前版本） | RC401 热点接收自动连接：启动 CarLife 后自动扫描手机热点并连接，连上后自动投屏；输出设置里有开关（默认开），未找到时会自动重试 |
+| **v5**（当前版本） | App 内「GitHub 项目」改为本仓库并显示仓库地址；检查更新/版本记录改读本仓库 Release；补充 2022 款 RC401 实测可用 |
+| **v4** | RC401 热点接收自动连接：启动 CarLife 后自动扫描手机热点并连接，连上后自动投屏；输出设置里有开关（默认开），未找到时会自动重试 |
 | **v3** | 投屏视频直通 GPU：CarLife 硬解 → SurfaceTexture → OpenGL → 编码器，去掉每帧 CPU YUV→RGB 和 Bitmap 拷贝；电池卡片单独叠加；诊断增加「投屏 FPS」 |
 | **v2** | 高德导航入口、镜像共享修复、RC401 编码 784×512 / 20fps / 4Mbps、诊断页帧率显示 |
 | **v1** | 早期稳定版（原 v11）：4.19 Mbps / 全 I 帧，仅在 v2 有问题时回退使用 |
 
-> 本仓库当前提供 v4 的源码与 APK；v3 源码在 git 历史中，需要自行用 Android Studio 或 Gradle 构建。
+> 本仓库当前提供 v5 的源码与 APK；v3/v4 源码在 git 历史中，需要自行用 Android Studio 或 Gradle 构建。
 
 - 最低 Android 8.0
 - 与原版 CarWithin 的 **applicationId 相同**（`com.xmz28.carwithin`），装了原版的会覆盖升级；想两个共存需自行改包名重编
@@ -90,7 +94,7 @@ CarLife W×H · 接收 x / 预览 y FPS / 投屏 z FPS
 
 ## 已知限制
 
-- v2 已在 **2023 款**与**2024 电子离合版**两台 RC401 上实车验证（两台都走「驾驶伴侣」协议）；v3（GPU 直通）与 v4（热点自动连接）目前只有源码、尚未实车验证；更早期或其他固件仍可能有差异
+- 2022 款、2023 款与 2024 电子离合版均已实车验证；其中 v2 在 2023 款与 2024 电子离合版上验证，v3（GPU 直通）与 v4（热点自动连接）仍在持续收集更多年款/固件反馈，其他固件仍可能有差异
 - 仪表对**画面分辨率/帧率**很挑，改分辨率前请先确认车能出图
 - 仪表停在「等待投屏」页时**不接收外部会话**（不是黑屏），这时先用「驾驶伴侣」激活一次，别急着改参数
 - CarLife 内置的地图/软键盘在部分场景下触摸不灵，建议用「导航到目的地」，或改用镜像投高德
@@ -107,7 +111,7 @@ CarLife W×H · 接收 x / 预览 y FPS / 投屏 z FPS
 
 - 协议分析、代码实现与调试：**大肥鱼**
 - 实车测试、版本验证与问题反馈：148569suanni
-- v3 / v4 优化、自动连接、仓库维护与发布：**swt**
+- v3 起优化、v4 自动连接、v5 仓库链接与年款说明、仓库维护与发布：**swt**
 
 ## 致谢
 

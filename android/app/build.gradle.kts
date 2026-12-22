@@ -13,8 +13,8 @@ android {
         applicationId = "com.xmz28.carwithin"
         minSdk = 26
         targetSdk = 36
-        versionCode = 49
-        versionName = "v4"
+        versionCode = 50
+        versionName = "v5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
