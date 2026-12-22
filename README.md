@@ -31,14 +31,14 @@ CarWithin 是一个在 Android 手机上运行的工具：它把手机本机的�
 
 - [CarWithin-RC401-v5.apk](https://github.com/wt06c7/CarWithin-RC401-22/releases/download/v5/CarWithin-RC401-v5.apk)
 - 仓库内副本：[dist/CarWithin-RC401-v5.apk](https://github.com/wt06c7/CarWithin-RC401-22/blob/main/dist/CarWithin-RC401-v5.apk)
-- SHA-256：`42e15055eff02bd0d08d2ef7c4f3e737cbd0ca3232d5fe7369d6d3d13c9706a8`
+- SHA-256：`693dfe8d01ae6677479dc348dab44ceb5572ded41434e53f2a368cc26884403b`
 
 旧版：
 - [CarWithin-RC401-v4.apk](https://github.com/wt06c7/CarWithin-RC401-22/releases/download/v4/CarWithin-RC401-v4.apk)
 
 | 版本 | 说明 |
 |---|---|
-| **v5**（当前版本） | App 内「GitHub 项目」改为本仓库并显示仓库地址；检查更新/版本记录改读本仓库 Release；补充 2022 款 RC401 实测可用 |
+| **v5**（当前版本） | App 名称改为 CarWithin RC401；App 内「GitHub 项目」改为本仓库并显示仓库地址；检查更新/版本记录改读本仓库 Release；补充 2022 款 RC401 实测可用；改为独立包名 `com.wt06c7.carwithin.rc401`，可与原版 CarWithin 同时安装 |
 | **v4** | RC401 热点接收自动连接：启动 CarLife 后自动扫描手机热点并连接，连上后自动投屏；输出设置里有开关（默认开），未找到时会自动重试 |
 | **v3** | 投屏视频直通 GPU：CarLife 硬解 → SurfaceTexture → OpenGL → 编码器，去掉每帧 CPU YUV→RGB 和 Bitmap 拷贝；电池卡片单独叠加；诊断增加「投屏 FPS」 |
 | **v2** | 高德导航入口、镜像共享修复、RC401 编码 784×512 / 20fps / 4Mbps、诊断页帧率显示 |
@@ -47,9 +47,9 @@ CarWithin 是一个在 Android 手机上运行的工具：它把手机本机的�
 > 本仓库当前提供 v5 的源码与 APK；v3/v4 源码在 git 历史中，需要自行用 Android Studio 或 Gradle 构建。
 
 - 最低 Android 8.0
-- 与原版 CarWithin 的 **applicationId 相同**（`com.xmz28.carwithin`），装了原版的会覆盖升级；想两个共存需自行改包名重编
+- 本版使用独立 **applicationId**（`com.wt06c7.carwithin.rc401`），可与原版 CarWithin（`com.xmz28.carwithin`）同时安装，不会互相覆盖；此前 v4/v5 使用的是原版包名，本次新包会作为独立应用安装，不会自动继承旧版数据
 
-> **安装提示**：本 APK 使用 debug 签名。如果手机已安装不同签名的旧版，需要先卸载旧版再安装；卸载会清空应用内数据。
+> **安装提示**：本 APK 使用 debug 签名。后续更新本独立版时，如果签名变化需要先卸载旧版再安装；卸载会清空应用内数据。本版可与原版 CarWithin 以及此前使用 `com.xmz28.carwithin` 的 v4/v5 共存（原版与旧版之间仍会互相覆盖）。
 
 ## 使用步骤
 

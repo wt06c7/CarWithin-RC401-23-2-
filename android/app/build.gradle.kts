@@ -10,7 +10,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.xmz28.carwithin"
+        applicationId = "com.wt06c7.carwithin.rc401"
         minSdk = 26
         targetSdk = 36
         versionCode = 50

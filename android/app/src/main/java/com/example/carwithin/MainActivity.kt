@@ -453,7 +453,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
                         .statusBarsPadding().heightIn(min = 58.dp).padding(horizontal = 16.dp)) {
                         val title = when (page) {
-                            Page.HOME -> "CarWithin"
+                            Page.HOME -> "CarWithin RC401"
                             Page.SETTINGS -> "设置"
                             Page.OUTPUT -> "输出设置"
                             Page.VEHICLES -> "车辆配对"
@@ -710,7 +710,7 @@ class MainActivity : ComponentActivity() {
                                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Image(painterResource(R.drawable.carwithin_ios_icon), null,
                                                 Modifier.size(76.dp).clip(RoundedCornerShape(16.dp)))
-                                            Text("CarWithin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+                                            Text("CarWithin RC401", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
                                             Text("版本 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text("在 Android 手机上运行本机 CarLife，并把画面投送到兼容仪表。",
